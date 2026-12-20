@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alice webhook — локальная проверка</title>
+  <style>
+    :root { --bg: #f5f5f7; --fg: #1d1d1f; --muted: #6e6e73; --accent: #6b4eff; --card: #ffffff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 640px; margin: 0 auto; padding: 32px 16px; display: flex; flex-direction: column; gap: 16px; }
+    h1 { margin: 0; font-size: 22px; }
+    p { margin: 0; color: var(--muted); }
+    form { display: flex; gap: 8px; }
+    input { flex: 1; padding: 12px; border: 1px solid #d2d2d7; border-radius: 10px; font: inherit; background: var(--card); color: var(--fg); }
+    button { padding: 12px 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--card); font: inherit; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chips button { background: var(--card); color: var(--fg); border: 1px solid #d2d2d7; padding: 6px 12px; font-size: 14px; }
+    output { display: block; background: var(--card); border-radius: 12px; padding: 16px; min-height: 56px; white-space: pre-wrap; }
+    .meta { font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Проверка вебхука Алисы</h1>
+    <p>Отправляет запрос в формате Яндекс Диалогов на <code>POST /api</code>.</p>
+    <form id="f">
+      <input id="q" aria-label="Вопрос" placeholder="Например: какая сегодня погода в Москве" required>
+      <button id="send">Спросить</button>
+    </form>
+    <div class="chips">
+      <button type="button">какие последние новости сегодня</button>
+      <button type="button">какой сейчас курс доллара</button>
+      <button type="button">какая сегодня погода в Москве</button>
+    </div>
+    <output id="out" aria-live="polite">Ответ появится здесь.</output>
+    <p class="meta" id="meta"></p>
+  </main>
+  <script>
+    const form = document.getElementById("f");
+    const input = document.getElementById("q");
+    const send = document.getElementById("send");
+    const out = document.getElementById("out");
+    const meta = document.getElementById("meta");
+    let history = [];
+
+    async function ask(text) {
+      send.disabled = true;
+      out.textContent = "Думаю…";
+      meta.textContent = "";
+      const started = performance.now();
+      try {
+        const res = await fetch("/api", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            version: "1.0",
+            request: { command: text, original_utterance: text, type: "SimpleUtterance" },
+            state: { session: { history } }
+          })
+        });
+        const data = await res.json();
+        history = data.session_state?.history || history;
+        out.textContent = data.response?.text || JSON.stringify(data, null, 2);
+        meta.textContent = `HTTP ${res.status} · ${Math.round(performance.now() - started)} мс`;
+      } catch (error) {
+        out.textContent = "Ошибка запроса: " + error.message;
+      } finally {
+        send.disabled = false;
+      }
+    }
+
+    form.addEventListener("submit", (e) => { e.preventDefault(); ask(input.value.trim()); });
+    document.querySelectorAll(".chips button").forEach((b) =>
+      b.addEventListener("click", () => { input.value = b.textContent; ask(b.textContent); })
+    );
+  </script>
+</body>
+</html>
